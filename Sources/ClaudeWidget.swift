@@ -12,6 +12,16 @@ enum ClaudeState: Equatable {
     case thinking
     case tool(String)
     case waiting
+    /// Stopped in the middle of its turn for an answer from you: a permission, a question.
+    case asking(String)
+
+    /// Nothing happens in this session until you do something.
+    var needsYou: Bool {
+        switch self {
+        case .waiting, .asking: return true
+        default: return false
+        }
+    }
 }
 
 struct ClaudeSession: Equatable {
@@ -37,15 +47,16 @@ enum ClaudeTranscripts {
     private static var cache: [String: (stamp: String, parsed: Parsed?)] = [:]
     private static let lock = NSLock()
 
-    /// Session id → pid for every Claude Code process that is running right now.
-    static func running() -> [String: pid_t] {
+    /// Session id → pid for every Claude Code process that is running right now, and what it
+    /// says it is waiting for from the user, if anything (a permission prompt, a question).
+    static func running() -> [String: (pid: pid_t, waitingFor: String)] {
         let dir = home.appendingPathComponent("sessions")
         guard let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { return [:] }
-        var out: [String: pid_t] = [:]
+        var out: [String: (pid: pid_t, waitingFor: String)] = [:]
         for f in files where f.pathExtension == "json" {
             guard let data = try? Data(contentsOf: f), let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let pid = d["pid"] as? Int, let id = d["sessionId"] as? String, kill(pid_t(pid), 0) == 0 else { continue }
-            out[id] = pid_t(pid)
+            out[id] = (pid_t(pid), d["waitingFor"] as? String ?? "")
         }
         return out
     }
@@ -76,8 +87,11 @@ enum ClaudeTranscripts {
                     cache[f.path] = (stamp, parsed ?? cache[f.path]?.parsed)
                 }
                 guard let parsed = cache[f.path]?.parsed else { continue }
-                out.append(ClaudeSession(id: id, project: parsed.project, title: parsed.title, state: parsed.state, since: m,
-                                         started: v.creationDate ?? m, path: f.path, pid: live[id]))
+                // The transcript can't tell a tool that is running from one that waits for a yes; the process can.
+                var state = parsed.state
+                if let asks = live[id]?.waitingFor, !asks.isEmpty, state != .waiting { state = .asking(asks) }
+                out.append(ClaudeSession(id: id, project: parsed.project, title: parsed.title, state: state, since: m,
+                                         started: v.creationDate ?? m, path: f.path, pid: live[id]?.pid))
             }
         }
         cache = cache.filter { seen.contains($0.key) }
@@ -136,99 +150,6 @@ enum ClaudeTranscripts {
     }
 }
 
-/// Finds the terminal window a session lives in and brings exactly that one forward.
-enum ClaudeTerminal {
-    static let terminals = ["com.mitchellh.ghostty", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "net.kovidgoyal.kitty",
-                            "com.github.wez.wezterm", "org.alacritty", "com.apple.Terminal", "com.anthropic.claudefordesktop"]
-
-    /// Parent and terminal of a process. sysctl answers for root's processes too (`login` sits
-    /// between the shell and the terminal app), which proc_pidinfo does not.
-    private static func info(_ pid: pid_t) -> (parent: pid_t, tty: String?)? {
-        var mib = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
-        var kp = kinfo_proc()
-        var size = MemoryLayout<kinfo_proc>.size
-        guard sysctl(&mib, 4, &kp, &size, nil, 0) == 0, size > 0 else { return nil }
-        let tty = devname(kp.kp_eproc.e_tdev, S_IFCHR).map { "/dev/" + String(cString: $0) }
-        return (kp.kp_eproc.e_ppid, tty)
-    }
-
-    /// The app a process runs inside: the first regular app up its chain of parents.
-    private static func owner(of pid: pid_t) -> NSRunningApplication? {
-        var p = pid
-        for _ in 0..<12 {
-            if let app = NSRunningApplication(processIdentifier: p), app.activationPolicy == .regular { return app }
-            guard let parent = info(p)?.parent, parent > 1 else { return nil }
-            p = parent
-        }
-        return nil
-    }
-
-    /// Returns a short note for the log.
-    static func focus(_ s: ClaudeSession) -> String {
-        guard let pid = s.pid, let app = owner(of: pid) else {
-            // Not running any more, or inside tmux and the like: the likeliest terminal will have to do.
-            let app = terminals.lazy.compactMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0).first }.first
-            app?.activate()
-            return "no window known, \(app?.bundleIdentifier ?? "no terminal running")"
-        }
-        let bid = app.bundleIdentifier ?? ""
-        if let tty = info(pid)?.tty, let script = script(bid, tty: tty) {
-            var err: NSDictionary?
-            let found = NSAppleScript(source: script)?.executeAndReturnError(&err).booleanValue ?? false
-            if found { return "\(bid) \(tty)" }
-            app.activate()
-            return "\(bid) \(tty) not selected (\(err?[NSAppleScript.errorMessage] ?? "no such tab")), app only"
-        }
-        app.activate()
-        return "\(bid), app only"
-    }
-
-    /// Terminal and iTerm can be asked for the tab that owns a tty; the others only come forward.
-    private static func script(_ bundleID: String, tty: String) -> String? {
-        switch bundleID {
-        case "com.apple.Terminal": return """
-            tell application id "com.apple.Terminal"
-              repeat with w in windows
-                try -- a settings window has no tabs to ask for
-                  repeat with t in tabs of w
-                    if tty of t is "\(tty)" then
-                      if miniaturized of w then set miniaturized of w to false
-                      set selected of t to true
-                      set index of w to 1
-                      activate
-                      return true
-                    end if
-                  end repeat
-                end try
-              end repeat
-            end tell
-            return false
-            """
-        case "com.googlecode.iterm2": return """
-            tell application id "com.googlecode.iterm2"
-              repeat with w in windows
-                try
-                  repeat with t in tabs of w
-                    repeat with s in sessions of t
-                      if tty of s is "\(tty)" then
-                        select w
-                        select t
-                        select s
-                        activate
-                        return true
-                      end if
-                    end repeat
-                  end repeat
-                end try
-              end repeat
-            end tell
-            return false
-            """
-        default: return nil
-        }
-    }
-}
-
 final class ClaudeWidget: NSObject {
     static let id = NSTouchBarItem.Identifier("local.serit.claude")
 
@@ -249,6 +170,7 @@ final class ClaudeWidget: NSObject {
         let item = NSCustomTouchBarItem(identifier: Self.id)
         pill.onTap = { [weak self] in self?.openTerminal() }
         pill.onSwipe = { [weak self] in self?.step($0) }
+        pill.onHold = { [weak self] in self?.openList() }
         pill.isHidden = true
         item.view = pill
         poll()
@@ -271,7 +193,7 @@ final class ClaudeWidget: NSObject {
         // user's for a while: nothing moves on its own.
         var slide = slide
         var unhurried = false
-        let finished = list.first { $0.state == .waiting && previous[$0.id] != nil && previous[$0.id] != .waiting }
+        let finished = list.first { $0.state.needsYou && previous[$0.id] != nil && previous[$0.id]?.needsYou == false }
         previous = Dictionary(list.map { ($0.id, $0.state) }) { a, _ in a }
         sessions = list
         guard !list.isEmpty else {
@@ -292,7 +214,7 @@ final class ClaudeWidget: NSObject {
             slide = 1; unhurried = true
         }
         if !list.contains(where: { $0.id == currentID }) {
-            let busy = list.filter { $0.state != .waiting }
+            let busy = list.filter { !$0.state.needsYou }
             currentID = (busy.isEmpty ? list : busy).max { $0.since < $1.since }?.id
             turnAt = now.addingTimeInterval(Self.turnEvery)
         }
@@ -300,14 +222,15 @@ final class ClaudeWidget: NSObject {
         if list.count < 2 { turnAt = now.addingTimeInterval(Self.turnEvery) }
         guard let index = list.firstIndex(where: { $0.id == currentID }) else { return }
         let s = list[index]
-        pill.crab.working = s.state != .waiting
+        pill.crab.working = !s.state.needsYou
         pill.lit = Date() < litUntil
         pill.setDots(count: list.count, current: index)
         pill.show(title: s.name, state: Self.label(s), dim: s.state == .waiting && !pill.lit, slide: slide, unhurried: unhurried)
         pill.isHidden = false
+        refreshList(list)
 
         // Every tool call would drown the log; the number of sessions and whose turn it is will do.
-        let key = "\(list.count) session(s), \(list.filter { $0.state == .waiting }.count) waiting for you"
+        let key = "\(list.count) session(s), \(list.filter { $0.state.needsYou }.count) waiting for you"
         if key != lastKey { lastKey = key; log("claude: \(key)") }
     }
 
@@ -330,6 +253,62 @@ final class ClaudeWidget: NSObject {
             let short = name.components(separatedBy: "__").last ?? name
             return age >= 5 ? "\(short) · \(age < 60 ? "\(age) sn" : "\(age / 60) dk")" : short
         case .waiting: return "Sıra sende"
+        case .asking(let what):
+            // What Claude Code writes there: "dialog open" (a permission prompt, mostly),
+            // "sandbox request", "input needed" (it asked a question), "goal proposal".
+            switch what {
+            case "dialog open", "sandbox request": return "Onay bekliyor"
+            case "input needed": return "Soru soruyor"
+            default: return "Seni bekliyor"
+            }
+        }
+    }
+
+    // MARK: the list behind a long press
+
+    /// Panels open inside the main bar.
+    weak var main: MainBarView?
+    private var chips: [String: ClaudePill] = [:]
+    private weak var listPanel: NSView?
+    static let listMost = 6
+
+    /// Every session side by side, each with its own crab; a tap goes to that one's terminal tab.
+    private func openList() {
+        guard let main, !sessions.isEmpty else { return }
+        chips = [:]
+        var views: [NSView] = []
+        for s in sessions.prefix(Self.listMost) {
+            let chip = ClaudePill(fixedWidth: false)
+            chip.onTap = { [weak self] in
+                self?.main?.closePanel()
+                self?.currentID = s.id
+                self?.openTerminal()
+            }
+            chips[s.id] = chip
+            views.append(chip)
+        }
+        let row = NSStackView(views: views)
+        row.distribution = .fillEqually
+        row.spacing = 6
+        let close = TB.button("chevron.right", width: 40, bright: false, target: self, action: #selector(closeList))
+        let panel = MainBarView.panelRow([row], close: close)
+        listPanel = panel
+        main.show(panel, autoClose: 10)
+        refreshList(sessions)
+        log("claude: list opened, \(views.count) session(s)")
+    }
+
+    @objc private func closeList() { main?.closePanel() }
+
+    /// Keeps the open list honest; lets go of it once another panel or the home row took over.
+    private func refreshList(_ list: [ClaudeSession]) {
+        guard !chips.isEmpty else { return }
+        guard let panel = listPanel, main?.panel === panel else { chips = [:]; return }
+        for s in list {
+            guard let chip = chips[s.id] else { continue }
+            chip.crab.working = !s.state.needsYou
+            chip.lit = s.id == currentID
+            chip.show(title: s.name, state: Self.label(s), dim: s.state == .waiting, slide: 0)
         }
     }
 
@@ -352,6 +331,7 @@ final class ClaudeWidget: NSObject {
         case "claude-next": step(1)
         case "claude-previous": step(-1)
         case "claude-tap": openTerminal()
+        case "claude-list": openList()
         default: break
         }
     }

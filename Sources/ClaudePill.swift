@@ -87,6 +87,10 @@ final class ClaudePill: NSView {
     private let stateLabel = NSTextField(labelWithString: "")
     var onTap: (() -> Void)?
     var onSwipe: ((Int) -> Void)?   // +1 next, -1 previous
+    var onHold: (() -> Void)?
+    private var holdTimer: Timer?
+    private var held = false
+    private let fixedWidth: Bool
 
     var lit = false { didSet { if lit != oldValue { paint() } } }
     private var pressed = false { didSet { if pressed != oldValue { paint() } } }
@@ -94,13 +98,15 @@ final class ClaudePill: NSView {
     private var startX: CGFloat = 0
     private var swiped = false
 
-    init() {
+    /// `fixedWidth` false is for the list of sessions, where the boxes share the bar between them.
+    init(fixedWidth: Bool = true) {
+        self.fixedWidth = fixedWidth
         super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: 30))
         allowedTouchTypes = [.direct]
         wantsLayer = true
         layer?.cornerRadius = 6
         translatesAutoresizingMaskIntoConstraints = false
-        widthAnchor.constraint(equalToConstant: Self.width).isActive = true
+        if fixedWidth { widthAnchor.constraint(equalToConstant: Self.width).isActive = true }
         heightAnchor.constraint(equalToConstant: 30).isActive = true
 
         titleLabel.font = .systemFont(ofSize: 12, weight: .medium)
@@ -119,7 +125,7 @@ final class ClaudePill: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    override var intrinsicContentSize: NSSize { NSSize(width: Self.width, height: 30) }
+    override var intrinsicContentSize: NSSize { NSSize(width: fixedWidth ? Self.width : NSView.noIntrinsicMetric, height: 30) }
 
     override func layout() {
         super.layout()
@@ -166,7 +172,17 @@ final class ClaudePill: NSView {
         guard let t = event.touches(matching: .began, in: self).first else { return }
         startX = t.location(in: self).x
         swiped = false
+        held = false
         pressed = true
+        holdTimer?.invalidate()
+        if onHold != nil {
+            holdTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in
+                guard let self, self.pressed, !self.swiped else { return }
+                self.held = true
+                self.pressed = false
+                self.onHold?()
+            }
+        }
     }
 
     override func touchesMoved(with event: NSEvent) {
@@ -175,14 +191,17 @@ final class ClaudePill: NSView {
         if abs(dx) > 22 {
             swiped = true
             pressed = false
+            holdTimer?.invalidate()
             onSwipe?(dx < 0 ? 1 : -1)
         }
     }
 
     override func touchesEnded(with event: NSEvent) {
+        holdTimer?.invalidate()
         pressed = false
-        if !swiped { onTap?() }
+        if !swiped && !held { onTap?() }
     }
 
-    override func touchesCancelled(with event: NSEvent) { pressed = false }
+    override func touchesCancelled(with event: NSEvent) { holdTimer?.invalidate(); pressed = false }
+    deinit { holdTimer?.invalidate() }
 }

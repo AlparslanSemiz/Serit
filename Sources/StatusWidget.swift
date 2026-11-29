@@ -3,77 +3,6 @@ import IOKit.ps
 import CoreLocation
 import EventKit
 
-enum Battery {
-    static func read() -> (percent: Int, charging: Bool, onAC: Bool)? {
-        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-              let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return nil }
-        for ps in list {
-            guard let d = IOPSGetPowerSourceDescription(info, ps)?.takeUnretainedValue() as? [String: Any],
-                  (d[kIOPSTypeKey] as? String) == kIOPSInternalBatteryType else { continue }
-            let cur = d[kIOPSCurrentCapacityKey] as? Int ?? 0
-            let max = d[kIOPSMaxCapacityKey] as? Int ?? 100
-            return (Int((Double(cur) / Double(Swift.max(max, 1)) * 100).rounded()),
-                    d[kIOPSIsChargingKey] as? Bool ?? false,
-                    (d[kIOPSPowerSourceStateKey] as? String) == kIOPSACPowerValue)
-        }
-        return nil
-    }
-
-    /// iOS-style battery: a soft rounded body, the level as a fill, the percentage inside,
-    /// and a small bolt inside the body while it's on power.
-    static func image(percent: Int, charging: Bool, onAC: Bool) -> NSImage {
-        let powered = charging || onAC
-        let p = CGFloat(min(100, max(0, percent))) / 100
-        return NSImage(size: NSSize(width: 42, height: 20), flipped: false) { _ in
-            let body = NSRect(x: 1, y: 2.5, width: 35, height: 15)
-            let low = percent <= 20 && !powered
-            // body
-            NSColor(white: 1, alpha: 0.18).setFill()
-            NSBezierPath(roundedRect: body, xRadius: 5, yRadius: 5).fill()
-            // level
-            let top: NSColor = powered ? NSColor(srgbRed: 0.33, green: 0.86, blue: 0.47, alpha: 1)
-                : low ? NSColor(srgbRed: 1.0, green: 0.36, blue: 0.33, alpha: 1) : NSColor(white: 1, alpha: 0.58)
-            let bottom: NSColor = powered ? NSColor(srgbRed: 0.20, green: 0.72, blue: 0.35, alpha: 1)
-                : low ? NSColor(srgbRed: 0.88, green: 0.22, blue: 0.22, alpha: 1) : NSColor(white: 1, alpha: 0.42)
-            NSGraphicsContext.saveGraphicsState()
-            NSBezierPath(roundedRect: body, xRadius: 5, yRadius: 5).addClip()
-            NSGradient(colors: [top, bottom])!.draw(in: NSRect(x: body.minX, y: body.minY, width: body.width * max(p, 0.06), height: body.height), angle: -90)
-            NSGraphicsContext.restoreGraphicsState()
-            // nub
-            NSColor(white: 1, alpha: 0.45).setFill()
-            let nub = NSBezierPath()
-            nub.move(to: NSPoint(x: 37.2, y: 7)); nub.line(to: NSPoint(x: 37.2, y: 13))
-            nub.curve(to: NSPoint(x: 37.2, y: 7), controlPoint1: NSPoint(x: 40.3, y: 12.5), controlPoint2: NSPoint(x: 40.3, y: 7.5))
-            nub.fill()
-            // Percentage: white over the empty part, dark over the fill, split exactly at the
-            // fill edge so it reads at any level.
-            let fillRect = NSRect(x: body.minX, y: body.minY, width: body.width * max(p, 0.06), height: body.height)
-            let font = NSFont.systemFont(ofSize: 11, weight: .bold)
-            let rounded = font.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 11) } ?? font
-            let text = "\(percent)" as NSString
-            let ts = text.size(withAttributes: [.font: rounded])
-            let boltW: CGFloat = powered ? 7 : 0
-            let x = body.midX - (ts.width + boltW) / 2
-            let textPoint = NSPoint(x: x + boltW, y: body.midY - ts.height / 2 + 0.5)
-            // White digits over a translucent fill read at every level; a faint shadow lifts them.
-            NSGraphicsContext.saveGraphicsState()
-            let shadow = NSShadow(); shadow.shadowColor = NSColor(white: 0, alpha: 0.55); shadow.shadowBlurRadius = 1.2; shadow.shadowOffset = .zero
-            shadow.set()
-            text.draw(at: textPoint, withAttributes: [.font: rounded, .foregroundColor: NSColor.white])
-            NSGraphicsContext.restoreGraphicsState()
-            if powered {
-                let bx = x - 1, by = body.minY + 2.5
-                let bolt = NSBezierPath()
-                bolt.move(to: NSPoint(x: bx + 5, y: by + 10)); bolt.line(to: NSPoint(x: bx + 1, y: by + 4.5)); bolt.line(to: NSPoint(x: bx + 3.6, y: by + 4.5))
-                bolt.line(to: NSPoint(x: bx + 2.6, y: by)); bolt.line(to: NSPoint(x: bx + 6.4, y: by + 5.6)); bolt.line(to: NSPoint(x: bx + 3.8, y: by + 5.6))
-                bolt.close()
-                NSColor.white.setFill(); bolt.fill()
-            }
-            return true
-        }
-    }
-}
-
 /// Where the weather is for: the Mac's own location when allowed, otherwise the city from Settings.
 final class LocationProvider: NSObject, CLLocationManagerDelegate {
     static let shared = LocationProvider()
@@ -161,6 +90,30 @@ final class Weather {
         }.resume()
     }
 
+    struct Hour { let time: String; let temp: Int; let symbol: String; let rain: Int }
+
+    /// The coming hours, for the panel behind the weather key. Empty when the answer doesn't come.
+    func hourly(_ done: @escaping ([Hour]) -> Void) {
+        let c = coordinate
+        let url = URL(string: "https://api.open-meteo.com/v1/forecast?latitude=\(c.0)&longitude=\(c.1)"
+                      + "&hourly=temperature_2m,weather_code,precipitation_probability,is_day&forecast_hours=7&timezone=auto")!
+        var request = URLRequest(url: url); request.timeoutInterval = 4
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            var out: [Hour] = []
+            if let data, let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let h = j["hourly"] as? [String: Any],
+               let times = h["time"] as? [String], let temps = h["temperature_2m"] as? [Double], let codes = h["weather_code"] as? [Int] {
+                let rain = h["precipitation_probability"] as? [Any] ?? []
+                let day = h["is_day"] as? [Int] ?? []
+                for i in 0..<min(times.count, temps.count, codes.count) {
+                    out.append(Hour(time: String(times[i].suffix(5)), temp: Int(temps[i].rounded()),
+                                    symbol: Self.symbol(codes[i], day: i < day.count ? day[i] == 1 : true),
+                                    rain: i < rain.count ? rain[i] as? Int ?? 0 : 0))
+                }
+            }
+            DispatchQueue.main.async { done(out) }
+        }.resume()
+    }
+
     static func symbol(_ code: Int, day: Bool) -> String {
         switch code {
         case 0: return day ? "sun.max.fill" : "moon.stars.fill"
@@ -176,10 +129,20 @@ final class Weather {
     }
 }
 
-/// The next calendar event in the coming few hours, shown next to the clock.
+/// The next calendar event in the coming few hours. It takes the place of the weather and the
+/// clock for the ten minutes before it starts, so nothing on the bar has to move for it.
 final class NextEvent {
     static let shared = NextEvent()
-    static let widthChanged = Notification.Name("SeritNextEventWidth")
+    static let soon: TimeInterval = 10 * 60
+    static let justStarted: TimeInterval = 5 * 60
+
+    /// The event to count down to right now, with the minutes left (0 once it has begun).
+    func imminent(now: Date = Date()) -> (title: String, minutes: Int)? {
+        guard Settings.shared.statusEvent, let e = event, let start = e.startDate else { return nil }
+        let left = start.timeIntervalSince(now)
+        guard left < Self.soon, -left < Self.justStarted else { return nil }
+        return (e.title ?? "", max(0, Int((left / 60).rounded(.up))))
+    }
     private let store = EKEventStore()
     private(set) var event: EKEvent?
     private var asked = false
@@ -205,13 +168,12 @@ final class NextEvent {
         let now = Date()
         let pred = store.predicateForEvents(withStart: now, end: now.addingTimeInterval(8 * 3600), calendars: nil)
         let next = store.events(matching: pred)
-            .filter { !$0.isAllDay && $0.endDate > now }
+            .filter { !$0.isAllDay && $0.startDate > now.addingTimeInterval(-Self.justStarted) }
             .sorted { $0.startDate < $1.startDate }
             .first
         if next?.eventIdentifier != event?.eventIdentifier || next?.startDate != event?.startDate {
             event = next
             onChange?()
-            NotificationCenter.default.post(name: Self.widthChanged, object: nil, userInfo: ["width": next == nil ? CGFloat(0) : CGFloat(130)])
         }
     }
 }
@@ -226,6 +188,15 @@ final class StatusWidget: NSObject {
     private lazy var weatherWidth: NSLayoutConstraint = {
         let c = weatherButton.widthAnchor.constraint(equalToConstant: 0); c.isActive = true; return c
     }()
+    private lazy var clockWidth: NSLayoutConstraint = {
+        let c = clockButton.widthAnchor.constraint(equalToConstant: 0); c.isActive = true; return c
+    }()
+    private lazy var eventWidth: NSLayoutConstraint = {
+        let c = eventButton.widthAnchor.constraint(equalToConstant: 0); c.isActive = true; return c
+    }()
+    private static let spacing: CGFloat = 10
+    /// The forecast opens inside the main bar, like the other panels.
+    weak var main: MainBarView?
     private let clockFmt: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH:mm"; return f }()
 
     func makeItem() -> NSTouchBarItem {
@@ -240,16 +211,15 @@ final class StatusWidget: NSObject {
         weatherButton.target = self; weatherButton.action = #selector(openWeather)
         eventButton.isBordered = false
         eventButton.font = .systemFont(ofSize: 13, weight: .medium)
-        eventButton.contentTintColor = NSColor(white: 1, alpha: 0.75)
+        eventButton.contentTintColor = .white
         eventButton.image = NSImage(systemSymbolName: "calendar", accessibilityDescription: nil)
         eventButton.imagePosition = .imageLeading
         eventButton.target = self; eventButton.action = #selector(openCalendar)
         eventButton.isHidden = true
-        // When space runs short the event title gives way first (with "…"), never the clock or the ‹ key.
+        // It gets exactly the room of the weather and the clock it stands in for; a long title ends in "…".
         eventButton.lineBreakMode = .byTruncatingTail
         eventButton.cell?.truncatesLastVisibleLine = true
-        eventButton.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        eventButton.widthAnchor.constraint(lessThanOrEqualToConstant: 130).isActive = true
+        eventButton.alignment = .left
         for v in [weatherButton, batteryView, clockButton] as [NSView] {
             v.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
@@ -262,7 +232,7 @@ final class StatusWidget: NSObject {
         if s.statusEvent { views.append(eventButton) }
         if s.statusClock { views.append(clockButton) }
         let row = NSStackView(views: views)
-        row.spacing = 10
+        row.spacing = Self.spacing
         row.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 4)
         item.view = row
         item.visibilityPriority = .high
@@ -298,16 +268,75 @@ final class StatusWidget: NSObject {
         } else { batteryView.isHidden = true }
 
         clockButton.title = clockFmt.string(from: Date())
+        let clockFit = clockButton.intrinsicContentSize.width.rounded(.up)
+        if clockFit > clockWidth.constant { clockWidth.constant = clockFit }
 
-        if let e = NextEvent.shared.event {
-            var title = e.title ?? ""
-            if title.count > 14 { title = String(title.prefix(13)) + "…" }
-            eventButton.title = "\(clockFmt.string(from: e.startDate)) \(title)"
-            eventButton.isHidden = false
-        } else { eventButton.isHidden = true }
+        // About to start: "5 dk · Toplantı" in the room of the weather and the clock, which step
+        // aside until it has begun. The row keeps its width, so nothing beside it moves.
+        let s = Settings.shared
+        if let e = NextEvent.shared.imminent() {
+            var room = (s.statusWeather ? weatherWidth.constant : 0) + (s.statusClock ? clockWidth.constant : 0)
+            if s.statusWeather && s.statusClock { room += Self.spacing }
+            eventWidth.constant = room > 60 ? room : 130
+            eventButton.title = " " + (e.minutes > 0 ? "\(e.minutes) dk" : "Şimdi") + " · " + e.title
+            eventButton.isHidden = false; weatherButton.isHidden = true; clockButton.isHidden = true
+        } else {
+            eventButton.isHidden = true; weatherButton.isHidden = false; clockButton.isHidden = false
+        }
     }
 
+    /// For scripts, which can't touch the bar: "weather" opens the forecast.
+    func debug(_ what: String) { if what == "weather" { openWeather() } }
+
+    // MARK: forecast panel
+
+    private func forecastPanel(_ hours: [Weather.Hour]) -> NSView {
+        func text(_ t: String, dim: Bool = false) -> NSTextField {
+            let l = NSTextField(labelWithString: t)
+            l.font = .monospacedDigitSystemFont(ofSize: dim ? 11 : 13, weight: dim ? .regular : .medium)
+            l.textColor = dim ? NSColor(white: 1, alpha: 0.55) : .white
+            return l
+        }
+        let place = NSButton(title: Weather.shared.placeName, target: self, action: #selector(openWeatherApp))
+        place.isBordered = false
+        place.font = .systemFont(ofSize: 13, weight: .medium)
+        place.contentTintColor = .white
+        place.image = NSImage(systemSymbolName: "location.fill", accessibilityDescription: nil)
+        place.imagePosition = .imageLeading
+        var views: [NSView] = [place]
+        for h in hours {
+            let icon = NSImageView(image: NSImage(systemSymbolName: h.symbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(paletteColors: [.white, .systemYellow])) ?? NSImage())
+            var cell: [NSView] = [text(h.time, dim: true), icon, text("\(h.temp)°")]
+            // Rain worth knowing about, in the blue the Weather app uses for it.
+            if h.rain >= 20 {
+                let rain = text("%\(h.rain)", dim: true)
+                rain.textColor = .systemTeal
+                cell.append(rain)
+            }
+            let stack = NSStackView(views: cell); stack.spacing = 4
+            views.append(stack)
+        }
+        let row = NSStackView(views: views)
+        row.distribution = .equalSpacing
+        let close = TB.button("chevron.right", width: 40, bright: false, target: self, action: #selector(closePanel))
+        return MainBarView.panelRow([row], close: close)
+    }
+
+    @objc private func closePanel() { main?.closePanel() }
+
+    /// The coming hours on the bar; the Weather app is one more tap away (on the place name),
+    /// and opens straight away when there is no forecast to show.
     @objc private func openWeather() {
+        guard let main else { openWeatherApp(); return }
+        Weather.shared.hourly { [weak self] hours in
+            guard let self, !hours.isEmpty else { self?.openWeatherApp(); return }
+            main.show(self.forecastPanel(hours), autoClose: 8)
+        }
+    }
+
+    @objc private func openWeatherApp() {
+        main?.closePanel()
         if let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.weather") {
             NSWorkspace.shared.openApplication(at: u, configuration: .init())
         }

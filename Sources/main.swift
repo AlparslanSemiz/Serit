@@ -32,7 +32,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         //   | claude-next | claude-previous | claude-tap
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name("local.serit.panel"), object: nil, queue: .main) { [weak self] n in
             let what = n.object as? String ?? ""
-            if what.hasPrefix("claude-") { self?.claude?.debug(what) } else { self?.quick.debugOpen(what) }
+            if what.hasPrefix("claude-") { self?.claude?.debug(what) }
+            else if what == "weather" { self?.status?.debug(what) }
+            else { self?.quick.debugOpen(what) }
         }
         log("Şerit started")
     }
@@ -72,6 +74,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         main = m
         quick.main = m
         m.setMediaCompact = { [weak self] in self?.media?.compact = $0 }
+        status?.main = m
+        claude?.main = m
         bar.defaultItemIdentifiers = [MainBarView.id]
         log("bar built: \(Int(width)) pt, \(TouchBarHost.useFullWidth ? "full width" : "next to Control Strip")")
         checkShown(m)
