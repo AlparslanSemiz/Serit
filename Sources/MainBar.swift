@@ -102,8 +102,8 @@ final class MainBarView: NSView {
     /// What the title takes when it comes back: its widest plus the gap before it.
     private static let mediaTitleRoom: CGFloat = 176
 
-    /// The Dock comes first. When it can't show all its icons the per-app keys go, then the
-    /// song title; both come back once there is room for them next to a whole Dock.
+    // The Dock comes first. When it can't show all its icons the per-app keys go, then the
+    // song title; both come back once there is room for them next to a whole Dock.
     // swiftlint:disable:next cyclomatic_complexity
     private func balanceAppKeys() {
         guard let win = window, win.frame.width > 0, panel == nil, let dock = leftViews.first else { return }
