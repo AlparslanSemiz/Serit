@@ -228,6 +228,9 @@ final class MediaWidget: NSObject {
         }
     }
 
+    /// Set by the main bar when the Dock is short of room: artwork and keys stay, the title goes.
+    var compact = false { didSet { if compact != oldValue { update(current) } } }
+
     static let titleVisibilityChanged = Notification.Name("SeritMediaTitleVisibility")
     private var titleShown: Bool?
 
@@ -252,7 +255,7 @@ final class MediaWidget: NSObject {
             else if let bid = np.appBundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bid) {
                 art.image = NSWorkspace.shared.icon(forFile: url.path)
             } else { art.image = NSImage(systemSymbolName: "music.note", accessibilityDescription: nil) }
-            art.isHidden = false; label.isHidden = false
+            art.isHidden = false; label.isHidden = compact
             playToggle?.image = NSImage(systemSymbolName: np.playing ? "pause.fill" : "play.fill", accessibilityDescription: nil)
         } else {
             // Unknown source (e.g. a browser tab): keep the controls, hide the empty title.

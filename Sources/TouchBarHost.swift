@@ -110,13 +110,18 @@ final class TouchBarHost: NSObject {
         return pid_t(s.split(separator: "\n").first.flatMap { Int32($0) } ?? 0)
     }
 
+    /// pgrep takes a few milliseconds; asked on the main thread every three seconds it made
+    /// the animations on the bar hitch, so it runs on the side.
     private func checkServer() {
-        let pid = Self.serverPID()
-        if pid != 0 && pid != lastServerPID {
-            log("TouchBarServer restarted (\(lastServerPID) → \(pid)), re-installing")
-            lastServerPID = pid
-            installTray()
-            reassert()
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let pid = Self.serverPID()
+            DispatchQueue.main.async {
+                guard let self, pid != 0, pid != self.lastServerPID else { return }
+                log("TouchBarServer restarted (\(self.lastServerPID) → \(pid)), re-installing")
+                self.lastServerPID = pid
+                self.installTray()
+                self.reassert()
+            }
         }
     }
 

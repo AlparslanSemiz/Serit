@@ -29,8 +29,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         }
         // Lets scripts (and the self-test) open panels without touching the bar:
         //   notifyutil-style: post "local.serit.panel" with object volume | brightness | more | close
+        //   | claude-next | claude-previous | claude-tap
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name("local.serit.panel"), object: nil, queue: .main) { [weak self] n in
-            self?.quick.debugOpen(n.object as? String ?? "")
+            let what = n.object as? String ?? ""
+            if what.hasPrefix("claude-") { self?.claude?.debug(what) }
+            else if what == "weather" { self?.status?.debug(what) }
+            else { self?.quick.debugOpen(what) }
         }
         log("Şerit started")
     }
@@ -57,8 +61,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         let left = [view(dock?.makeItem())].compactMap { $0 }
         let keys = view(appKeys?.makeItem())
         var right: [NSView] = []
-        if let v = view(claude?.makeItem()) { right.append(v) }
+        // Now playing comes and goes; on the outside it can do that without moving anything else.
         if let v = view(media?.makeItem()) { right.append(v) }
+        if let v = view(claude?.makeItem()) { right.append(v) }
         let anyControl = s.showVolume || s.showBrightness || s.showKeyboardLight || s.showScreenshot
         if anyControl, let v = view(quick.item(for: QuickControls.clusterID)) { right.append(v) }
         if let v = view(status?.makeItem()) { right.append(v) }
@@ -68,6 +73,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         let m = MainBarView(width: width, left: left, appKeys: keys, right: right)
         main = m
         quick.main = m
+        m.setMediaCompact = { [weak self] in self?.media?.compact = $0 }
+        status?.main = m
+        claude?.main = m
         bar.defaultItemIdentifiers = [MainBarView.id]
         log("bar built: \(Int(width)) pt, \(TouchBarHost.useFullWidth ? "full width" : "next to Control Strip")")
         checkShown(m)

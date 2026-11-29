@@ -1,7 +1,7 @@
 import Foundation
 import Combine
 
-/// Writes to stderr, which the LaunchAgent sends to ~/Library/Logs/serit.log.
+/// Writes to stderr, which the LaunchAgent (or `brew services`) sends to a log file.
 /// The file trims itself to its last 512 KB once it passes 2 MB.
 func log(_ s: String) {
     FileHandle.standardError.write(Data("\(Date()) \(s)\n".utf8))
@@ -11,7 +11,14 @@ func log(_ s: String) {
 
 enum LogTrim {
     static var count = 0
-    static let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/serit.log")
+    /// Wherever stderr was pointed: ~/Library/Logs/serit.log from the LaunchAgent,
+    /// Homebrew's own log folder under `brew services`. Nothing to trim on a terminal.
+    static let url: URL = {
+        var buf = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        var st = stat()
+        if fstat(2, &st) == 0, st.st_mode & S_IFMT == S_IFREG, fcntl(2, F_GETPATH, &buf) == 0 { return URL(fileURLWithPath: String(cString: buf)) }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/serit.log")
+    }()
     static func trimIfNeeded() {
         guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int, size > 2_000_000,
               let h = try? FileHandle(forUpdating: url) else { return }
@@ -74,7 +81,7 @@ final class Settings: ObservableObject {
         showKeyboardLight = b("showKeyboardLight", true)
         showStatus = b("showStatus", true)
         showScreenshot = b("showScreenshot", true)
-        showAppKeys = b("showAppKeys", true)
+        showAppKeys = b("showAppKeys", false)   // off unless asked for: the Dock needs the room more
         showClaude = b("showClaude", true)
         dockPinned = b("dockPinned", false)
         dockBadges = b("dockBadges", true)

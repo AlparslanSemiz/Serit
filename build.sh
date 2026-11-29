@@ -41,7 +41,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
 <key>NSLocationUsageDescription</key><string>Şerit, hava durumunu bulunduğun yer için göstermek üzere konumunu sadece şehir düzeyinde kullanır.</string>
 <key>NSLocationWhenInUseUsageDescription</key><string>Şerit, hava durumunu bulunduğun yer için göstermek üzere konumunu sadece şehir düzeyinde kullanır.</string>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Şerit, takvimdeki sıradaki etkinliği saatin yanında göstermek için takvimini okur.</string>
-<key>NSAppleEventsUsageDescription</key><string>Şerit, Spotify ve Music'te çalan şarkıyı Touch Bar'da göstermek için bu uygulamalara sorar.</string>
+<key>NSAppleEventsUsageDescription</key><string>Şerit, çalan şarkıyı göstermek için Spotify ve Music'e sorar; Claude kutusuna dokununca da o oturumun terminal sekmesini öne getirir.</string>
 <key>NSHumanReadableCopyright</key><string>Touch Bar'ın hızlı ve kendini onaran hali.</string>
 </dict></plist>
 EOF

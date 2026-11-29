@@ -95,26 +95,47 @@ final class MainBarView: NSView {
         reportLayout()
     }
 
-    /// The per-app keys are the first thing to go when the bar is full, and come back
-    /// once there is room again. Half a key is worse than none.
+    /// Called with true when the Dock can't show all its icons, so now playing gives up its
+    /// title (artwork and keys stay), and with false once there is room for the title again.
+    var setMediaCompact: ((Bool) -> Void)?
+    private var mediaCompact = false
+    /// What the title takes when it comes back: its widest plus the gap before it.
+    private static let mediaTitleRoom: CGFloat = 176
+
+    // The Dock comes first. When it can't show all its icons the per-app keys go, then the
+    // song title; both come back once there is room for them next to a whole Dock.
+    // swiftlint:disable:next cyclomatic_complexity
     private func balanceAppKeys() {
-        guard let win = window, win.frame.width > 0, panel == nil,
-              let keys = appKeysView, let dock = leftViews.first else { return }
-        let keysWidth = keys.fittingSize.width
-        var show: Bool?
+        guard let win = window, win.frame.width > 0, panel == nil, let dock = leftViews.first else { return }
+        let content = (dock as? NSScrollView)?.documentView?.frame.width ?? dock.frame.width
+        let dockShort = dock.frame.width < content - 1
+        let free = rightStack.frame.minX - leftMaxX - Self.groupSpacing
+        let keysWidth = appKeysView?.fittingSize.width ?? 0
+
+        var showKeys: Bool?
         if keysShown {
-            if keysWidth > 0, dock.frame.width < 140 { show = false }   // the dock was squeezed below three icons
-        } else if appKeysHiddenForSpace {
-            let free = rightStack.frame.minX - leftMaxX - Self.groupSpacing
-            if free > keysWidth + Self.groupSpacing || keysWidth == 0 { show = true }
+            if keysWidth > 0, dockShort { showKeys = false }
+        } else if appKeysHiddenForSpace, appKeysView != nil {
+            if (!dockShort && free > keysWidth + Self.groupSpacing) || keysWidth == 0 { showKeys = true }
         }
-        guard let show else { return }
+        var compact: Bool?
+        if !mediaCompact {
+            if dockShort, showKeys == nil { compact = true }
+        } else if !dockShort, free > Self.mediaTitleRoom + Self.groupSpacing { compact = false }
+        guard showKeys != nil || compact != nil else { return }
         // Not inside layout(): rearranging mid-pass leaves the Touch Bar with a stale picture.
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.keysShown != show else { return }
-            self.arrangeLeft(showKeys: show)
-            self.appKeysHiddenForSpace = !show
-            log("layout: browser keys \(show ? "back" : "hidden, no room")")
+            guard let self else { return }
+            if let show = showKeys, self.keysShown != show {
+                self.arrangeLeft(showKeys: show)
+                self.appKeysHiddenForSpace = !show
+                log("layout: app keys \(show ? "back" : "hidden, no room")")
+            }
+            if let compact, self.mediaCompact != compact {
+                self.mediaCompact = compact
+                self.setMediaCompact?(compact)
+                log("layout: song title \(compact ? "hidden, the Dock needs the room" : "back")")
+            }
             self.needsLayout = true
             self.layoutSubtreeIfNeeded()
         }
