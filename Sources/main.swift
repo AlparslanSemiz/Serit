@@ -59,7 +59,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         var right: [NSView] = []
         if let v = view(claude?.makeItem()) { right.append(v) }
         if let v = view(media?.makeItem()) { right.append(v) }
-        if s.showVolume || s.showBrightness || s.showScreenshot, let v = view(quick.item(for: QuickControls.clusterID)) { right.append(v) }
+        let anyControl = s.showVolume || s.showBrightness || s.showKeyboardLight || s.showScreenshot
+        if anyControl, let v = view(quick.item(for: QuickControls.clusterID)) { right.append(v) }
         if let v = view(status?.makeItem()) { right.append(v) }
         if let v = view(quick.item(for: QuickControls.moreID)) { right.append(v) }
 

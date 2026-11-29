@@ -150,9 +150,9 @@ final class PanelBar: NSTouchBar, NSTouchBarDelegate {
 final class QuickControls: NSObject {
     static let volumeID = NSTouchBarItem.Identifier("local.serit.volume")
     static let brightnessID = NSTouchBarItem.Identifier("local.serit.brightness")
-    static let screenshotID = NSTouchBarItem.Identifier("local.serit.screenshot")
+    static let keyboardID = NSTouchBarItem.Identifier("local.serit.keyboard")
     static let moreID = NSTouchBarItem.Identifier("local.serit.more")
-    /// Volume, brightness and screenshot live in one item so the hold-slider can spread over all three.
+    /// Volume, brightness, keyboard light and screenshot live in one item so the hold-slider can spread over all three.
     static let clusterID = NSTouchBarItem.Identifier("local.serit.controls")
 
     private weak var host: TouchBarHost?
@@ -191,6 +191,11 @@ final class QuickControls: NSObject {
                                                      get: { DisplayBrightness.level },
                                                      set: { DisplayBrightness.level = $0 },
                                                      onTap: { [weak self] in self?.openBrightness() }))
+        case Self.keyboardID:
+            guard KeyboardBacklight.available else { return nil }   // tap: off/on; hold and slide: set
+            return TB.item(id.rawValue, HoldSlideKey(symbol: { KeyboardBacklight.level < 0.01 ? "light.min" : "light.max" }, minSymbol: "light.min",
+                maxSymbol: "light.max", get: { KeyboardBacklight.level }, set: { KeyboardBacklight.level = $0 },
+                onTap: { [weak self] in self?.keyboardToggle() }))
         case Self.clusterID:
             let s = Settings.shared
             let cluster = NSView()
@@ -198,6 +203,7 @@ final class QuickControls: NSObject {
             var keys: [HoldSlideKey] = []
             if s.showVolume, let v = (item(for: Self.volumeID) as? NSCustomTouchBarItem)?.view as? HoldSlideKey { views.append(v); keys.append(v) }
             if s.showBrightness, let b = (item(for: Self.brightnessID) as? NSCustomTouchBarItem)?.view as? HoldSlideKey { views.append(b); keys.append(b) }
+            if s.showKeyboardLight, let k = (item(for: Self.keyboardID) as? NSCustomTouchBarItem)?.view as? HoldSlideKey { views.append(k); keys.append(k) }
             if s.showScreenshot { views.append(TB.button("camera.viewfinder", width: 70, target: self, action: #selector(screenshot))) }
             guard !views.isEmpty else { return nil }
             let stack = NSStackView(views: views); stack.spacing = 6
@@ -212,8 +218,6 @@ final class QuickControls: NSObject {
             let clusterItem = TB.item(id.rawValue, cluster)
             clusterItem.visibilityPriority = .high
             return clusterItem
-        case Self.screenshotID:
-            return TB.item(id.rawValue, TB.button("camera.viewfinder", target: self, action: #selector(screenshot)))
         case Self.moreID:
             // High priority: if the bar is ever too full, macOS drops low-priority items first,
             // and the ‹ key is the only way into the other controls.

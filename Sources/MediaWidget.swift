@@ -196,6 +196,7 @@ final class MediaWidget: NSObject {
         item.view = row
         item.visibilityPriority = .normal
         playToggle = play
+        mediaRow = row
 
         update(nil)
         // The helper pushes changes as they happen; the timer is only the AppleScript fallback.
@@ -209,6 +210,7 @@ final class MediaWidget: NSObject {
         return item
     }
     private weak var playToggle: NSButton?
+    private weak var mediaRow: NSView?
 
     deinit { timer?.invalidate() }
 
@@ -231,6 +233,13 @@ final class MediaWidget: NSObject {
 
     private func update(_ np: NowPlaying?) {
         current = np
+        // Nothing playing or paused anywhere: play/next would have nothing to act on, so the
+        // whole group steps aside and the room goes to the Dock. A paused track keeps it.
+        let nothing = np == nil || (np!.title.isEmpty && !np!.playing)
+        if mediaRow?.isHidden != nothing {
+            mediaRow?.isHidden = nothing
+            log("media: \(nothing ? "nothing playing, controls hidden" : "controls shown")")
+        }
         let shows = !(np?.title.isEmpty ?? true)
         if shows != titleShown {
             titleShown = shows
