@@ -205,7 +205,7 @@ final class QuickControls: NSObject {
             if s.showVolume, let v = (item(for: Self.volumeID) as? NSCustomTouchBarItem)?.view as? HoldSlideKey { views.append(v); keys.append(v) }
             if s.showBrightness, let b = (item(for: Self.brightnessID) as? NSCustomTouchBarItem)?.view as? HoldSlideKey { views.append(b); keys.append(b) }
             if s.showKeyboardLight, let k = (item(for: Self.keyboardID) as? NSCustomTouchBarItem)?.view as? HoldSlideKey { views.append(k); keys.append(k) }
-            if s.showScreenshot { views.append(TB.button("camera.viewfinder", width: 70, target: self, action: #selector(screenshot))) }
+            if s.showScreenshot { views.append(TB.button("camera.viewfinder", width: 54, target: self, action: #selector(screenshot))) }
             guard !views.isEmpty else { return nil }
             let stack = NSStackView(views: views); stack.spacing = 6
             stack.translatesAutoresizingMaskIntoConstraints = false

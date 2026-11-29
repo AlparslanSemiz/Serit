@@ -81,7 +81,7 @@ final class Settings: ObservableObject {
         showKeyboardLight = b("showKeyboardLight", true)
         showStatus = b("showStatus", true)
         showScreenshot = b("showScreenshot", true)
-        showAppKeys = b("showAppKeys", true)
+        showAppKeys = b("showAppKeys", false)   // off unless asked for: the Dock needs the room more
         showClaude = b("showClaude", true)
         dockPinned = b("dockPinned", false)
         dockBadges = b("dockBadges", true)

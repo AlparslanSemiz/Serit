@@ -37,7 +37,7 @@ final class HoldSlideKey: NSView {
     private var refresh: Timer?
     private var closeWork: DispatchWorkItem?
 
-    private let keyWidth: CGFloat = 70
+    private let keyWidth: CGFloat = 54
     private let inset: CGFloat = 36
     private var sliderWidth: CGFloat { overlay.bounds.width > 0 ? overlay.bounds.width : 240 }
     private var trackWidth: CGFloat { max(40, sliderWidth - 2 * inset) }
@@ -47,7 +47,7 @@ final class HoldSlideKey: NSView {
     init(symbol: @escaping () -> String, minSymbol: String, maxSymbol: String, grows: Bool = false,
          get: @escaping () -> Float, set: @escaping (Float) -> Void, onTap: @escaping () -> Void) {
         self.symbol = symbol; self.get = get; self.set = set; self.onTap = onTap; self.grows = grows
-        super.init(frame: NSRect(x: 0, y: 0, width: 70, height: 30))
+        super.init(frame: NSRect(x: 0, y: 0, width: 54, height: 30))
         allowedTouchTypes = [.direct]
         wantsLayer = true
         layer?.masksToBounds = false                    // the slider is drawn beyond the key

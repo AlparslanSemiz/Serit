@@ -241,7 +241,7 @@ final class ClaudeWidget: NSObject {
     private var holdUntil = Date.distantPast             // after a swipe the choice is the user's for a while
     private var turnAt = Date.distantFuture             // when the box moves on to the next session by itself
     /// How long each session stays up when there are several. Slow enough to read both lines.
-    static let turnEvery: TimeInterval = 8
+    static let turnEvery: TimeInterval = 6
     private var lastKey = ""
     private let queue = DispatchQueue(label: "local.serit.claude", qos: .utility)
 

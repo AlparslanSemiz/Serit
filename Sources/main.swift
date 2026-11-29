@@ -71,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         let m = MainBarView(width: width, left: left, appKeys: keys, right: right)
         main = m
         quick.main = m
+        m.setMediaCompact = { [weak self] in self?.media?.compact = $0 }
         bar.defaultItemIdentifiers = [MainBarView.id]
         log("bar built: \(Int(width)) pt, \(TouchBarHost.useFullWidth ? "full width" : "next to Control Strip")")
         checkShown(m)
