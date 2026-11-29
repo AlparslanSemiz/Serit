@@ -40,6 +40,7 @@ final class Settings: ObservableObject {
     @Published var showMedia: Bool
     @Published var showVolume: Bool
     @Published var showBrightness: Bool
+    @Published var showKeyboardLight: Bool
     @Published var showStatus: Bool
     @Published var showScreenshot: Bool
     @Published var showAppKeys: Bool
@@ -70,6 +71,7 @@ final class Settings: ObservableObject {
         showMedia = b("showMedia", true)
         showVolume = b("showVolume", true)
         showBrightness = b("showBrightness", true)
+        showKeyboardLight = b("showKeyboardLight", true)
         showStatus = b("showStatus", true)
         showScreenshot = b("showScreenshot", true)
         showAppKeys = b("showAppKeys", true)
@@ -96,6 +98,7 @@ final class Settings: ObservableObject {
             ("showMedia", $showMedia.map { $0 as Any }.eraseToAnyPublisher()),
             ("showVolume", $showVolume.map { $0 as Any }.eraseToAnyPublisher()),
             ("showBrightness", $showBrightness.map { $0 as Any }.eraseToAnyPublisher()),
+            ("showKeyboardLight", $showKeyboardLight.map { $0 as Any }.eraseToAnyPublisher()),
             ("showStatus", $showStatus.map { $0 as Any }.eraseToAnyPublisher()),
             ("showScreenshot", $showScreenshot.map { $0 as Any }.eraseToAnyPublisher()),
             ("showAppKeys", $showAppKeys.map { $0 as Any }.eraseToAnyPublisher()),
