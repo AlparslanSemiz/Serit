@@ -223,6 +223,9 @@ final class StatusWidget: NSObject {
     private let clockButton = NSButton()
     private let eventButton = NSButton()
     private var timer: Timer?
+    private lazy var weatherWidth: NSLayoutConstraint = {
+        let c = weatherButton.widthAnchor.constraint(equalToConstant: 0); c.isActive = true; return c
+    }()
     private let clockFmt: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH:mm"; return f }()
 
     func makeItem() -> NSTouchBarItem {
@@ -285,6 +288,9 @@ final class StatusWidget: NSObject {
             .withSymbolConfiguration(.init(paletteColors: [.white, .systemYellow]))
         weatherButton.title = w.temp.map { " \($0)°" } ?? " –"
         weatherButton.toolTip = w.placeName
+        // "7°" is narrower than "12°": the key only ever grows, so a new reading doesn't nudge the row.
+        let fit = weatherButton.intrinsicContentSize.width.rounded(.up)
+        if fit > weatherWidth.constant { weatherWidth.constant = fit }
 
         if let b = Battery.read() {
             batteryView.image = Battery.image(percent: b.percent, charging: b.charging, onAC: b.onAC)

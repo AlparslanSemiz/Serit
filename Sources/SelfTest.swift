@@ -121,6 +121,8 @@ enum SelfTest {
         let parsed = cases.map { ClaudeTranscripts.parse($0.0) }
         check("Claude Code kayıt okuyucu", zip(parsed, cases).allSatisfy { $0.0?.state == $0.1.1 && $0.0?.project == "Serit" },
               parsed.map { "\($0?.state ?? .waiting)" }.joined(separator: ", "))
+        let titled = ClaudeTranscripts.parse(rec(#"{"type":"ai-title","aiTitle":"Deneme"}"#) + base + toolUse + rec(#"{"type":"ai-title","aiTitle":"Yengeç"}"#))
+        check("Claude Code konuşma başlığı", titled?.title == "Yengeç" && titled?.state == .tool("Bash"), titled?.title ?? "yok")
         check("Claude Code şu an", true, ClaudeWidget.debugSnapshot())
 
         print(failures == 0 ? "\nHepsi geçti." : "\n\(failures) kontrol başarısız.")

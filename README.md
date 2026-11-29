@@ -29,7 +29,7 @@ Both build Şerit from source on your Mac, so they need Apple's Command Line Too
 ## What's on the strip
 
 - **Dock.** Your open apps with a dot for running and a highlight for the active one, plus notification badges. Tap to switch, tap the front app to hide it. Pinned Dock apps can be shown too.
-- **Claude Code.** While a Claude Code session is running in the terminal, a small spinning spark shows what it is doing: thinking, which tool it is running (and for how long), or that it is your turn. When a turn finishes the item lights up for a few seconds. Tap it to bring the terminal forward. It reads the session files Claude Code already writes to `~/.claude/projects`, so there are no hooks to install; it hides itself when no session changed in the last 20 minutes. More sessions working at once show as `+N`.
+- **Claude Code.** While Claude Code runs in a terminal, a small pixel crab shows what it is doing: the conversation's title on top and, under it, thinking, which tool it is running (and for how long), or that it is your turn. The crab snaps its claws while Claude works and sits still when it waits for you. With several sessions open there is a dot for each; the box walks through them by itself, one every eight seconds, and you can swipe across it to go to the next or the previous one. When a turn finishes, that session comes up and the box brightens for a few seconds. Tap it to go to the terminal tab that session runs in (Terminal and iTerm; other terminals just come forward). The box is one fixed size, so nothing next to it moves whatever it says. It reads the files Claude Code already writes to `~/.claude`, so there are no hooks to install; it hides when no session is open or changed in the last 20 minutes.
 - **Now playing.** Shows exactly what is playing right now, with its artwork, from any app or browser tab, dimmed while paused. A long title scrolls slowly instead of being cut off. Play/pause and next work with any player, because they send real media keys. When nothing is playing or paused anywhere, the play and next keys step aside and the Dock gets the room.
 - **Volume and brightness.** Hold the key and a slider opens right over the controls, like Pock, without moving anything else on the strip. The knob follows your finger one to one, and the slider folds back into the keys shortly after you lift. A quick tap opens the full slider with − and + steps and the exact percentage, which closes by itself after a few seconds. The keys show the level at a glance: more speaker waves as it gets louder, and a sun and keyboard-light icon that grow as they get brighter.
 - **Screenshot.** Opens the same toolbar as ⇧⌘5.
@@ -57,7 +57,7 @@ macOS only tells Apple-signed programs what is playing. Şerit therefore loads a
 
 ## Log
 
-`~/Library/Logs/serit.log` records every bar rebuild, a line whenever the layout changes (the width of each part and the space left), what is playing, and helper restarts. It trims itself to its last 512 KB once it passes 2 MB. When something on the strip looks wrong, that is the first place to look.
+`~/Library/Logs/serit.log` (with Homebrew: `$(brew --prefix)/var/log/serit.log`) records every bar rebuild, a line whenever the layout changes (the width of each part and the space left), what is playing, and helper restarts. It trims itself to its last 512 KB once it passes 2 MB. When something on the strip looks wrong, that is the first place to look.
 
 ## Self-test
 
