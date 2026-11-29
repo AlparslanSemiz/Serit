@@ -32,6 +32,7 @@ struct SettingsView: View {
             Section {
                 Toggle(isOn: $s.showDock) { Label("Dock", systemImage: "dock.rectangle") }
                 Toggle(isOn: $s.showAppKeys) { Label("Öndeki uygulamanın tuşları (tarayıcı, VS Code)", systemImage: "keyboard") }
+                Toggle(isOn: $s.showClaude) { Label("Claude Code durumu (terminaldeki ajan ne yapıyor)", systemImage: "sparkle") }
                 Toggle(isOn: $s.showMedia) { Label("Şu an çalan", systemImage: "music.note") }
                 Toggle(isOn: $s.showVolume) { Label("Ses", systemImage: "speaker.wave.2.fill") }
                 Toggle(isOn: $s.showBrightness) { Label("Parlaklık", systemImage: "sun.max.fill") }
