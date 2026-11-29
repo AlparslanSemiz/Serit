@@ -29,6 +29,7 @@ Both build Şerit from source on your Mac, so they need Apple's Command Line Too
 ## What's on the strip
 
 - **Dock.** Your open apps with a dot for running and a highlight for the active one, plus notification badges. Tap to switch, tap the front app to hide it. Pinned Dock apps can be shown too.
+- **Claude Code.** While a Claude Code session is running in the terminal, a small spinning spark shows what it is doing: thinking, which tool it is running (and for how long), or that it is your turn. When a turn finishes the item lights up for a few seconds. Tap it to bring the terminal forward. It reads the session files Claude Code already writes to `~/.claude/projects`, so there are no hooks to install; it hides itself when no session changed in the last 20 minutes. More sessions working at once show as `+N`.
 - **Now playing.** Shows exactly what is playing right now, with its artwork, from any app or browser tab, dimmed while paused. A long title scrolls slowly instead of being cut off. Play/pause and next work with any player, because they send real media keys.
 - **Volume and brightness.** Hold the key and a slider opens right over the controls, like Pock, without moving anything else on the strip. The knob follows your finger one to one, and the slider folds back into the keys shortly after you lift. A quick tap opens the full slider with − and + steps and the exact percentage, which closes by itself after a few seconds.
 - **Screenshot.** Opens the same toolbar as ⇧⌘5.

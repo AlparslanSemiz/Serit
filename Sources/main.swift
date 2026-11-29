@@ -1,4 +1,4 @@
-// Şerit — a fast, self-healing Touch Bar: Dock, Now Playing, volume, brightness, status.
+// Şerit — a fast, self-healing Touch Bar: Dock, Claude Code, Now Playing, volume, brightness, status.
 import AppKit
 import ApplicationServices
 
@@ -7,7 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
     let settingsWindow = SettingsWindowController()
     var statusItem: NSStatusItem!
     // Widgets live as long as the bar they belong to.
-    var dock: DockWidget?, media: MediaWidget?, status: StatusWidget?, appKeys: AppKeys?
+    var dock: DockWidget?, media: MediaWidget?, status: StatusWidget?, appKeys: AppKeys?, claude: ClaudeWidget?
     lazy var quick = QuickControls(host: host)
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -51,11 +51,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         appKeys = s.showAppKeys ? AppKeys() : nil
         media = s.showMedia ? MediaWidget() : nil
         status = s.showStatus ? StatusWidget() : nil
+        claude = s.showClaude ? ClaudeWidget() : nil
 
         func view(_ item: NSTouchBarItem?) -> NSView? { item?.view }
         let left = [view(dock?.makeItem())].compactMap { $0 }
         let keys = view(appKeys?.makeItem())
         var right: [NSView] = []
+        if let v = view(claude?.makeItem()) { right.append(v) }
         if let v = view(media?.makeItem()) { right.append(v) }
         if s.showVolume || s.showBrightness || s.showScreenshot, let v = view(quick.item(for: QuickControls.clusterID)) { right.append(v) }
         if let v = view(status?.makeItem()) { right.append(v) }

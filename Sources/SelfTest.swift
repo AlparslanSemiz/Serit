@@ -110,6 +110,19 @@ enum SelfTest {
             check("Şu an çalan (yardımcı çalışmadı, AppleScript)", done, describe(np))
         }
 
+        // Claude Code: the transcript reader on made-up records, then on the real ones
+        let rec = { (j: String) in j + "\n" }
+        let base = rec(#"{"type":"user","cwd":"/x/Serit","message":{"role":"user","content":"selam"}}"#)
+        let toolUse = rec(#"{"type":"assistant","cwd":"/x/Serit","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","name":"Bash"}]}}"#)
+        let done = rec(#"{"type":"assistant","cwd":"/x/Serit","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"tamam"}]}}"#)
+        let stop = rec(#"{"type":"user","cwd":"/x/Serit","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}"#)
+        let cases: [(String, ClaudeState)] = [(base, .thinking), (base + toolUse, .tool("Bash")), (base + done, .waiting),
+                                              (base + toolUse + stop, .waiting), ("{\"cut li" + "\n" + base + done + rec(#"{"type":"mode"}"#), .waiting)]
+        let parsed = cases.map { ClaudeTranscripts.parse($0.0) }
+        check("Claude Code kayıt okuyucu", zip(parsed, cases).allSatisfy { $0.0?.state == $0.1.1 && $0.0?.project == "Serit" },
+              parsed.map { "\($0?.state ?? .waiting)" }.joined(separator: ", "))
+        check("Claude Code şu an", true, ClaudeWidget.debugSnapshot())
+
         print(failures == 0 ? "\nHepsi geçti." : "\n\(failures) kontrol başarısız.")
         return failures == 0 ? 0 : 1
     }

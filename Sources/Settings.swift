@@ -43,6 +43,7 @@ final class Settings: ObservableObject {
     @Published var showStatus: Bool
     @Published var showScreenshot: Bool
     @Published var showAppKeys: Bool
+    @Published var showClaude: Bool
     // Dock
     @Published var dockPinned: Bool
     @Published var dockBadges: Bool
@@ -72,6 +73,7 @@ final class Settings: ObservableObject {
         showStatus = b("showStatus", true)
         showScreenshot = b("showScreenshot", true)
         showAppKeys = b("showAppKeys", true)
+        showClaude = b("showClaude", true)
         dockPinned = b("dockPinned", false)
         dockBadges = b("dockBadges", true)
         dockHideFinder = b("dockHideFinder", false)
@@ -97,6 +99,7 @@ final class Settings: ObservableObject {
             ("showStatus", $showStatus.map { $0 as Any }.eraseToAnyPublisher()),
             ("showScreenshot", $showScreenshot.map { $0 as Any }.eraseToAnyPublisher()),
             ("showAppKeys", $showAppKeys.map { $0 as Any }.eraseToAnyPublisher()),
+            ("showClaude", $showClaude.map { $0 as Any }.eraseToAnyPublisher()),
             ("dockPinned", $dockPinned.map { $0 as Any }.eraseToAnyPublisher()),
             ("dockBadges", $dockBadges.map { $0 as Any }.eraseToAnyPublisher()),
             ("dockHideFinder", $dockHideFinder.map { $0 as Any }.eraseToAnyPublisher()),
