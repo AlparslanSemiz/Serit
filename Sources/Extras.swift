@@ -12,6 +12,9 @@ final class HoldSlideKey: NSView {
     private let get: () -> Float
     private let set: (Float) -> Void
     private let onTap: () -> Void
+    /// The icon follows the level: a growing symbol is small when low and large when high;
+    /// SF Symbols' variable value lights up the waves or rays in step.
+    private let grows: Bool
 
     private let background = CALayer()
     private let icon = NSImageView()
@@ -41,9 +44,9 @@ final class HoldSlideKey: NSView {
 
     static let curve = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
 
-    init(symbol: @escaping () -> String, minSymbol: String, maxSymbol: String,
+    init(symbol: @escaping () -> String, minSymbol: String, maxSymbol: String, grows: Bool = false,
          get: @escaping () -> Float, set: @escaping (Float) -> Void, onTap: @escaping () -> Void) {
-        self.symbol = symbol; self.get = get; self.set = set; self.onTap = onTap
+        self.symbol = symbol; self.get = get; self.set = set; self.onTap = onTap; self.grows = grows
         super.init(frame: NSRect(x: 0, y: 0, width: 70, height: 30))
         allowedTouchTypes = [.direct]
         wantsLayer = true
@@ -82,7 +85,7 @@ final class HoldSlideKey: NSView {
         }
 
         updateIcon()
-        refresh = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+        refresh = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in
             guard let self, !self.sliding else { return }
             self.updateIcon()
         }
@@ -94,7 +97,17 @@ final class HoldSlideKey: NSView {
         NSImage(systemSymbolName: name, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: size, weight: .medium).applying(.init(paletteColors: [.white])))
     }
-    private func updateIcon() { icon.image = Self.white(symbol(), size: 17) }
+    private var shownIcon = ""
+    private func updateIcon() {
+        let v = Double(max(0, min(1, get())))
+        let size = grows ? 11 + 9 * v : 17
+        let name = symbol()
+        let key = "\(name) \(Int(v * 100))"
+        guard key != shownIcon else { return }
+        shownIcon = key
+        icon.image = NSImage(systemSymbolName: name, variableValue: v, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: size, weight: .medium).applying(.init(paletteColors: [.white])))
+    }
 
     override func layout() {
         super.layout()
