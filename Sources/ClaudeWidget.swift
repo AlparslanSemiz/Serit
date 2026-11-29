@@ -291,11 +291,13 @@ final class ClaudeWidget: NSObject {
             turnAt = now.addingTimeInterval(Self.turnEvery)
             slide = 1; unhurried = true
         }
-        if turnAt == .distantFuture { turnAt = now.addingTimeInterval(Self.turnEvery) }
         if !list.contains(where: { $0.id == currentID }) {
             let busy = list.filter { $0.state != .waiting }
             currentID = (busy.isEmpty ? list : busy).max { $0.since < $1.since }?.id
+            turnAt = now.addingTimeInterval(Self.turnEvery)
         }
+        // Alone there is nothing to walk to; a second session that turns up waits its full turn.
+        if list.count < 2 { turnAt = now.addingTimeInterval(Self.turnEvery) }
         guard let index = list.firstIndex(where: { $0.id == currentID }) else { return }
         let s = list[index]
         pill.crab.working = s.state != .waiting
@@ -337,7 +339,8 @@ final class ClaudeWidget: NSObject {
         // Stay on the one just opened for a while; walking on right away would look like a mistake.
         holdUntil = Date().addingTimeInterval(20)
         turnAt = holdUntil
-        queue.async {
+        // Not on the polling queue: the first time, macOS asks for permission and the script waits for the answer.
+        DispatchQueue.global(qos: .userInitiated).async {
             let note = ClaudeTerminal.focus(s)
             log("claude: tap → \(note)")
         }
