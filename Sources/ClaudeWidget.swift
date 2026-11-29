@@ -165,6 +165,8 @@ final class ClaudeWidget: NSObject {
     static let turnEvery: TimeInterval = 6
     private var lastKey = ""
     private let queue = DispatchQueue(label: "local.serit.claude", qos: .utility)
+    /// One tap at a time: two AppleScripts running side by side is asking for trouble.
+    private let tapQueue = DispatchQueue(label: "local.serit.claude.tap", qos: .userInitiated)
 
     func makeItem() -> NSTouchBarItem {
         let item = NSCustomTouchBarItem(identifier: Self.id)
@@ -319,7 +321,7 @@ final class ClaudeWidget: NSObject {
         holdUntil = Date().addingTimeInterval(20)
         turnAt = holdUntil
         // Not on the polling queue: the first time, macOS asks for permission and the script waits for the answer.
-        DispatchQueue.global(qos: .userInitiated).async {
+        tapQueue.async {
             let note = ClaudeTerminal.focus(s)
             log("claude: tap → \(note)")
         }
